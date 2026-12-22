@@ -4,6 +4,7 @@
 
 #include <SDL2/SDL.h>
 #include <stddef.h>
+#include <string>
 
 namespace pdx {
 
@@ -32,6 +33,21 @@ void ProfileFrame(double updateMs, double renderMs, bool ignore);
 void Present(SDL_Renderer* renderer);
 void FramePace();  // end of a frame: 60 a second
 double NowMs();
+
+// SAVES.XML is written on a thread of its own.
+void SaveInBackground(const std::string& path, const std::string& text);
+void SaveFlush();
+
+// For the slow: line. Put a CostTimer around work that can hold up a frame.
+enum Cost { COST_LOAD, COST_SOUND, COSTS };
+class CostTimer {
+public:
+    explicit CostTimer(Cost what);
+    ~CostTimer();
+private:
+    Cost m_what;
+    double m_start;
+};
 
 void Startup();  // crash note and the start-up log lines
 

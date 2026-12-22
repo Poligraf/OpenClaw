@@ -323,6 +323,9 @@ bool Audio::PlaySound(Mix_Chunk* sound, const SoundProperties& soundProperties)
         loops = 0;
     }
 #endif
+#ifdef OPENCLAW_PANDORY
+    pdx::CostTimer cost(pdx::COST_SOUND);
+#endif
     int channel = Mix_PlayChannel(-1, sound, loops);
     if (channel == -1)
     {

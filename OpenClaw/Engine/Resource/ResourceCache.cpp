@@ -4,6 +4,9 @@
 #include <libwap.h>
 
 #include "ResourceCache.h"
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#endif
 #include "../Util/StringUtil.h"
 
 //
@@ -288,6 +291,9 @@ std::shared_ptr<ResourceHandle> ResourceCache::Load(Resource* r)
 {
     std::shared_ptr<IResourceLoader> loader;
     std::shared_ptr<ResourceHandle> handle;
+#ifdef OPENCLAW_PANDORY
+    pdx::CostTimer cost(pdx::COST_LOAD);
+#endif
 
     for (auto resourceLoader : _resourceLoaderList)
     {

@@ -6,6 +6,7 @@
 
 #include <errno.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -157,9 +158,26 @@ static tsf* s_synth = NULL;
 static tml_message* s_song = NULL;
 static tml_message* s_next = NULL;
 static double s_songMs = 0.0;
-static bool s_loop = false, s_paused = false;
+static bool s_loop = false;
 static int s_rate = 22050, s_channels = 1;
 static float s_gain = 0.7f;
+
+// The synthesiser runs on its own thread and fills a ring buffer; the audio callback only copies from it. Rendering
+// in the callback held SDL's audio lock for as long as it took, and every sound effect the game started had to wait.
+static const int RING = 4096;  // frames: 186 ms at 22050 Hz
+static short s_ring[RING * 2];
+static int s_head = 0, s_fill = 0;           // guarded by s_ringLock
+static SDL_SpinLock s_ringLock = 0;
+static SDL_mutex* s_synthLock = NULL;         // synthesiser and song
+static SDL_Thread* s_thread = NULL;
+static SDL_atomic_t s_quit, s_held;
+
+static void DropBuffered()  // call with s_synthLock held
+{
+    SDL_AtomicLock(&s_ringLock);
+    s_head = s_fill = 0;
+    SDL_AtomicUnlock(&s_ringLock);
+}
 
 static void ResetChannels()
 {
@@ -167,35 +185,70 @@ static void ResetChannels()
     for (int c = 0; c < 16; ++c) tsf_channel_set_presetnumber(s_synth, c, 0, c == 9);
 }
 
+// One block of the song; call with s_synthLock held.
+static void RenderBlock(short* out, int block)
+{
+    memset(out, 0, block * s_channels * sizeof(short));
+    for (s_songMs += block * (1000.0 / s_rate); s_next && s_songMs >= s_next->time; s_next = s_next->next) {
+        const tml_message* m = s_next;
+        switch (m->type) {
+            case TML_PROGRAM_CHANGE: tsf_channel_set_presetnumber(s_synth, m->channel, m->program, m->channel == 9); break;
+            case TML_NOTE_ON: tsf_channel_note_on(s_synth, m->channel, m->key, m->velocity / 127.0f); break;
+            case TML_NOTE_OFF: tsf_channel_note_off(s_synth, m->channel, m->key); break;
+            case TML_PITCH_BEND: tsf_channel_set_pitchwheel(s_synth, m->channel, m->pitch_bend); break;
+            case TML_CONTROL_CHANGE: tsf_channel_midi_control(s_synth, m->channel, m->control, m->control_value); break;
+            default: break;
+        }
+    }
+    tsf_render_short(s_synth, out, block, 0);
+    if (!s_next && s_loop) {
+        s_next = s_song;
+        s_songMs = 0.0;
+    }
+}
+
+static int Synthesise(void*)
+{
+    const int BLOCK = 64;
+    short block[BLOCK * 2];
+    while (!SDL_AtomicGet(&s_quit)) {
+        bool made = false;
+        SDL_LockMutex(s_synthLock);
+        SDL_AtomicLock(&s_ringLock);
+        const int fill = s_fill, at = (s_head + s_fill) % RING;
+        SDL_AtomicUnlock(&s_ringLock);
+        if (s_song && !SDL_AtomicGet(&s_held) && fill + BLOCK <= RING) {
+            RenderBlock(block, BLOCK);
+            // RING is a multiple of BLOCK and only whole blocks go in, so a block never wraps
+            memcpy(s_ring + at * s_channels, block, BLOCK * s_channels * sizeof(short));
+            SDL_AtomicLock(&s_ringLock);
+            s_fill += BLOCK;
+            SDL_AtomicUnlock(&s_ringLock);
+            made = true;
+        }
+        SDL_UnlockMutex(s_synthLock);
+        if (!made) SDL_Delay(5);
+    }
+    return 0;
+}
+
 static void Render(void*, Uint8* stream, int bytes)
 {
     short* out = (short*)stream;
     int frames = bytes / (2 * s_channels);
     memset(stream, 0, bytes);
-    if (!s_synth || !s_song || s_paused) return;
-
-    while (frames > 0) {
-        const int block = frames < 64 ? frames : 64;
-        for (s_songMs += block * (1000.0 / s_rate); s_next && s_songMs >= s_next->time; s_next = s_next->next) {
-            const tml_message* m = s_next;
-            switch (m->type) {
-                case TML_PROGRAM_CHANGE: tsf_channel_set_presetnumber(s_synth, m->channel, m->program, m->channel == 9); break;
-                case TML_NOTE_ON: tsf_channel_note_on(s_synth, m->channel, m->key, m->velocity / 127.0f); break;
-                case TML_NOTE_OFF: tsf_channel_note_off(s_synth, m->channel, m->key); break;
-                case TML_PITCH_BEND: tsf_channel_set_pitchwheel(s_synth, m->channel, m->pitch_bend); break;
-                case TML_CONTROL_CHANGE: tsf_channel_midi_control(s_synth, m->channel, m->control, m->control_value); break;
-                default: break;
-            }
-        }
-        tsf_render_short(s_synth, out, block, 0);
-        out += block * s_channels;
-        frames -= block;
-        if (!s_next) {
-            if (!s_loop) break;
-            s_next = s_song;
-            s_songMs = 0.0;
-        }
+    if (SDL_AtomicGet(&s_held)) return;
+    SDL_AtomicLock(&s_ringLock);
+    while (frames > 0 && s_fill > 0) {
+        int n = frames < s_fill ? frames : s_fill;
+        if (n > RING - s_head) n = RING - s_head;
+        memcpy(out, s_ring + s_head * s_channels, n * s_channels * sizeof(short));
+        out += n * s_channels;
+        frames -= n;
+        s_fill -= n;
+        s_head = (s_head + n) % RING;
     }
+    SDL_AtomicUnlock(&s_ringLock);
 }
 
 static bool LoadSynth()
@@ -218,6 +271,15 @@ static bool LoadSynth()
     tsf_set_output(s_synth, s_channels == 2 ? TSF_STEREO_INTERLEAVED : TSF_MONO, s_rate, 0.0f);
     tsf_set_max_voices(s_synth, 48);  // preallocated: nothing is allocated in the audio thread
     ResetChannels();
+    s_synthLock = SDL_CreateMutex();
+    SDL_AtomicSet(&s_quit, 0);
+    s_thread = s_synthLock ? SDL_CreateThread(Synthesise, "music", NULL) : NULL;
+    if (!s_thread) {
+        fprintf(stderr, "music: off (%s)\n", SDL_GetError());
+        tsf_close(s_synth);
+        s_synth = NULL;
+        return false;
+    }
     fprintf(stderr, "music: %s loaded, gain %.2f\n", path, s_gain);
     return true;
 }
@@ -225,9 +287,9 @@ static bool LoadSynth()
 void MusicVolume(int volume)
 {
     if (!LoadSynth()) return;
-    SDL_LockAudio();
+    SDL_LockMutex(s_synthLock);
     tsf_set_volume(s_synth, volume / 128.0f * s_gain);
-    SDL_UnlockAudio();
+    SDL_UnlockMutex(s_synthLock);
 }
 
 void MusicPlay(const char* midi, size_t size, bool looping, int volume)
@@ -235,15 +297,16 @@ void MusicPlay(const char* midi, size_t size, bool looping, int volume)
     if (!LoadSynth()) return;
     tml_message* song = tml_load_memory(midi, (int)size);
     if (!song) fprintf(stderr, "music: cannot read a song of %u bytes\n", (unsigned)size);
-    SDL_LockAudio();
+    SDL_LockMutex(s_synthLock);
     tml_message* old = s_song;
     s_song = s_next = song;
     s_songMs = 0.0;
     s_loop = looping;
-    s_paused = volume < 0;
+    SDL_AtomicSet(&s_held, volume < 0);
+    DropBuffered();
     ResetChannels();
     if (volume >= 0) tsf_set_volume(s_synth, volume / 128.0f * s_gain);
-    SDL_UnlockAudio();
+    SDL_UnlockMutex(s_synthLock);
     tml_free(old);
     Mix_HookMusic(Render, NULL);
     if (song) fprintf(stderr, "music: song of %u bytes%s\n", (unsigned)size, looping ? ", looping" : "");
@@ -251,19 +314,18 @@ void MusicPlay(const char* midi, size_t size, bool looping, int volume)
 
 void MusicPause(bool paused)
 {
-    SDL_LockAudio();
-    s_paused = paused;
-    SDL_UnlockAudio();
+    SDL_AtomicSet(&s_held, paused);
 }
 
 void MusicStop()
 {
     if (!s_synth) return;
-    SDL_LockAudio();
+    SDL_LockMutex(s_synthLock);
     tml_message* old = s_song;
     s_song = s_next = NULL;
+    DropBuffered();
     ResetChannels();
-    SDL_UnlockAudio();
+    SDL_UnlockMutex(s_synthLock);
     tml_free(old);
 }
 
@@ -271,8 +333,52 @@ void MusicShutdown()
 {
     Mix_HookMusic(NULL, NULL);
     MusicStop();
+    if (s_thread) {
+        SDL_AtomicSet(&s_quit, 1);
+        SDL_WaitThread(s_thread, NULL);
+        s_thread = NULL;
+    }
     if (s_synth) tsf_close(s_synth);
     s_synth = NULL;
+}
+
+// ---------------------------------------------------------------- saves
+
+// A checkpoint writes SAVES.XML to the card. On the game thread that stopped the game until the card was done.
+static SDL_Thread* s_saver = NULL;
+struct SaveJob { std::string path, text; };
+
+static int WriteSave(void* arg)
+{
+    SaveJob* job = static_cast<SaveJob*>(arg);
+    const double start = NowMs();
+    const std::string tmp = job->path + ".tmp";
+    FILE* f = fopen(tmp.c_str(), "w");
+    bool ok = f && fwrite(job->text.data(), 1, job->text.size(), f) == job->text.size();
+    if (f && fclose(f) != 0) ok = false;
+    ok = ok && rename(tmp.c_str(), job->path.c_str()) == 0;
+    fprintf(stderr, "save: %s %s in %.0f ms (in the background)\n", job->path.c_str(),
+            ok ? "written" : "NOT written", NowMs() - start);
+    delete job;
+    return 0;
+}
+
+void SaveFlush()
+{
+    if (s_saver) SDL_WaitThread(s_saver, NULL);
+    s_saver = NULL;
+}
+
+void SaveInBackground(const std::string& path, const std::string& text)
+{
+    static bool registered = false;
+    if (!registered) { atexit(SaveFlush); registered = true; }
+    SaveFlush();
+    SaveJob* job = new SaveJob;
+    job->path = path;
+    job->text = text;
+    s_saver = SDL_CreateThread(WriteSave, "save", job);
+    if (!s_saver) WriteSave(job);
 }
 
 // ---------------------------------------------------------------- profile
@@ -336,6 +442,30 @@ void FramePace()
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
 }
 
+static double s_costMs[COSTS];
+static int s_costCount[COSTS];
+
+CostTimer::CostTimer(Cost what) : m_what(what), m_start(NowMs()) {}
+CostTimer::~CostTimer()
+{
+    s_costMs[m_what] += NowMs() - m_start;
+    ++s_costCount[m_what];
+}
+
+static void SlowFrame(double total, double updateMs, double renderMs, double presentMs, long faults)
+{
+    fprintf(stderr, "slow: %.0f ms between pictures | game %.0f picture %.0f present %.0f | data loaded %d (%.0f ms), "
+            "sounds started %d (%.0f ms), disk page faults %ld\n",
+            total, updateMs, renderMs, presentMs, s_costCount[COST_LOAD], s_costMs[COST_LOAD],
+            s_costCount[COST_SOUND], s_costMs[COST_SOUND], faults);
+}
+
+static void ClearCosts()
+{
+    memset(s_costMs, 0, sizeof s_costMs);
+    memset(s_costCount, 0, sizeof s_costCount);
+}
+
 void ProfileFrame(double updateMs, double renderMs, bool ignore)
 {
     static int frames = 0;
@@ -344,10 +474,16 @@ void ProfileFrame(double updateMs, double renderMs, bool ignore)
     const double p = s_presentMs;
     s_presentMs = 0.0;
     if (!Profiling()) return;
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    static long lastFaults = 0;
+    const long faults = usage.ru_majflt - lastFaults;
+    lastFaults = usage.ru_majflt;
     if (ignore || updateMs + renderMs > 100.0) {  // pauses, menus, loading
         if (!ignore) fprintf(stderr, "stall: one frame took %.0f ms\n", updateMs + renderMs);
         frames = late = 0;
         update = render = present = worst = previous = 0;
+        ClearCosts();
         return;
     }
     const double now = NowMs();
@@ -355,7 +491,13 @@ void ProfileFrame(double updateMs, double renderMs, bool ignore)
     if (previous > 0) {  // from one picture to the next, everything included
         if (now - previous > worst) worst = now - previous;
         if (now - previous > 20.0) ++late;
+        static int reported = 0;  // not a line for every frame of a slow stretch
+        if (now - previous > 40.0 && reported < 200) {
+            ++reported;
+            SlowFrame(now - previous, updateMs, renderMs - p, p, faults);
+        }
     }
+    ClearCosts();
     previous = now;
     ++frames;
     update += updateMs;

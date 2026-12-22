@@ -121,5 +121,11 @@ for what, content in (('no SAVES.XML', None), ('a damaged SAVES.XML', '<GameSave
     check(os.path.exists(saves) and '<LevelNumber>1<' in open(saves).read().replace(' ', ''),
           'with %s a new save file is written' % what)
 
+# A checkpoint save goes through its own thread and must be complete when the game has quit
+if os.path.exists(saves):
+    os.remove(saves)
+rc, st, err = run(INTO, 320)
+check(rc == 0 and not os.path.exists(saves + '.tmp'), 'no half-written save file is left behind')
+
 print('buttons_test: %s' % ('%d FAILED' % len(failures) if failures else 'all passed'))
 sys.exit(1 if failures else 0)

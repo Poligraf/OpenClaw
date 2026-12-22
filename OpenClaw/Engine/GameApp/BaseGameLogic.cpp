@@ -1,3 +1,6 @@
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#endif
 #include "../Actor/ActorFactory.h"
 #include "../UserInterface/HumanView.h"
 #include "../Events/Events.h"
@@ -523,7 +526,13 @@ bool BaseGameLogic::VLoadScoreScreen(const char* xmlScoreScreenResource)
             TiXmlDocument saveGamesDoc;
             saveGamesDoc.LinkEndChild(m_pGameSaveMgr->ToXml());
             std::string savesFilePath = g_pApp->GetGameConfig()->userDirectory + g_pApp->GetGameConfig()->savesFile;
+#ifdef OPENCLAW_PANDORY
+            TiXmlPrinter printer;
+            saveGamesDoc.Accept(&printer);
+            pdx::SaveInBackground(savesFilePath, printer.CStr());
+#else
             saveGamesDoc.SaveFile(savesFilePath.c_str());
+#endif
         }
     }
 
