@@ -1,5 +1,8 @@
 #include "BaseGameApp.h"
 #include "MainLoop.h"
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#endif
 #include <fstream>
 
 #if !(defined(__ANDROID__) || defined(__WINDOWS__))
@@ -13,6 +16,9 @@
 
 int RunGameEngine(int argc, char** argv)
 {
+#ifdef OPENCLAW_PANDORY
+    pdx::Startup();
+#endif
     if (SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH) != 0)
     {
         LOG_WARNING("Failed to set high priority class to this process");

@@ -1,4 +1,7 @@
 #include "UserInterface.h"
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#endif
 
 #include "../Graphics2D/Image.h"
 #include "../GameApp/BaseGameApp.h"
@@ -428,7 +431,11 @@ void ScreenElementMenu::VOnUpdate(uint32 msDiff)
 void ScreenElementMenu::VOnRender(uint32 msDiff)
 {
     // Menu DOES NOT use renderer scaling
+#ifdef OPENCLAW_PANDORY
+    pdx::SetScale(m_pRenderer, 1.0f, 1.0f);
+#else
     SDL_RenderSetScale(m_pRenderer, 1.0f, 1.0f);
+#endif
 
     assert(m_pBackground != nullptr);
     assert(m_pBackground->GetTexture() != NULL);
@@ -441,7 +448,11 @@ void ScreenElementMenu::VOnRender(uint32 msDiff)
 
     // Restore scale
     Point scale = Point(g_pApp->GetGameConfig()->scale, g_pApp->GetGameConfig()->scale);
+#ifdef OPENCLAW_PANDORY
+    pdx::SetScale(m_pRenderer, (float)scale.x, (float)scale.y);
+#else
     SDL_RenderSetScale(m_pRenderer, (float)scale.x, (float)scale.y);
+#endif
 }
 
 bool ScreenElementMenu::VOnEvent(SDL_Event& evt)
@@ -1381,3 +1392,15 @@ SDL_Rect ScreenElementMenuItem::GetMenuItemRect()
 
     return itemRect;
 }
+#ifdef OPENCLAW_TEST
+std::string ScreenElementMenuPage::TestActiveItem()
+{
+    shared_ptr<ScreenElementMenuItem> pItem = GetActiveMenuItem();
+    return pItem ? pItem->GetName() : std::string("-");
+}
+
+std::string ScreenElementMenu::TestDescribe()
+{
+    return m_pActiveMenuPage ? m_pActiveMenuPage->TestActiveItem() : std::string("-");
+}
+#endif

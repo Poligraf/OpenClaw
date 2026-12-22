@@ -1,4 +1,7 @@
 #include "HumanView.h"
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#endif
 #include "../GameApp/BaseGameApp.h"
 #include "../GameApp/BaseGameLogic.h"
 #include "../Events/EventMgr.h"
@@ -103,7 +106,11 @@ void HumanView::VOnRender(uint32 msDiff)
 
         if (!m_bPostponeRenderPresent)
         {
+#ifdef OPENCLAW_PANDORY
+            pdx::Present(renderer);
+#else
             SDL_RenderPresent(renderer);
+#endif
         }
     }
 }

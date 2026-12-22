@@ -171,7 +171,13 @@ private:
     void BossFightEndedDelegate(IEventDataPtr pEvent);
 
     void SetCurrentPhysicsState();
+#ifdef OPENCLAW_TEST
+public:
     bool IsAttackingOrShooting();
+private:
+#else
+    bool IsAttackingOrShooting();
+#endif
 
     bool m_bIsInBossFight;
 

@@ -340,6 +340,9 @@ private:
     void RemoveAllDelegates();
 
     void QuitGameDelegate(IEventDataPtr pEventData);
+#ifdef OPENCLAW_TEST
+    void TestReport(unsigned frame);
+#endif
 
     TiXmlDocument CreateAndReturnDefaultConfig(const char* inConfigFile);
 

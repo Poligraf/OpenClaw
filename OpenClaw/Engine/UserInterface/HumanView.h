@@ -56,6 +56,10 @@ public:
     void SetPostponeRenderPresent(bool postpone) { m_bPostponeRenderPresent = postpone; }
 
     void SetCurrentLevelMusic(const std::string& music) { m_CurrentLevelMusic = music; }
+#ifdef OPENCLAW_TEST
+    shared_ptr<ScreenElementMenu> TestMenu() const { return m_pMenu; }
+    shared_ptr<ScreenElementMenu> TestIngameMenu() const { return m_pIngameMenu; }
+#endif
 
 protected:
     virtual bool VLoadGameDelegate(TiXmlElement* pLevelXmlElem, LevelData* pLevelData) { VPushElement(m_pScene); return true; }

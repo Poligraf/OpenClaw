@@ -21,6 +21,17 @@
 #include "../Resource/Loaders/PngLoader.h"
 
 #include "BaseGameApp.h"
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#ifdef OPENCLAW_TEST
+#include "../Actor/Actor.h"
+#include "../Actor/Components/PositionComponent.h"
+#include "../Actor/Components/PhysicsComponent.h"
+#include "../Actor/Components/ControllableComponent.h"
+#include "../Actor/Components/ControllerComponents/AmmoComponent.h"
+#include "../UserInterface/UserInterface.h"
+#endif
+#endif
 
 #include <cctype>
 
@@ -102,8 +113,10 @@ void BaseGameApp::Terminate()
     RemoveAllDelegates();
 
     SAFE_DELETE(m_pGame);
+#ifndef OPENCLAW_PANDORY
     SDL_DestroyRenderer(m_pRenderer);
     SDL_DestroyWindow(m_pWindow);
+#endif
     SAFE_DELETE(m_pAudio);
     SAFE_DELETE(m_pTouchManager);
     SAFE_DELETE(m_pEventMgr);
@@ -119,6 +132,13 @@ void BaseGameApp::Terminate()
     m_ActorXmlPrototypeMap.clear();
 
     SaveGameOptions();
+
+#ifdef OPENCLAW_PANDORY
+    // After everything that owns textures: SDL 2.0.7 asserts (and waits for an answer) when a
+    // texture is destroyed after its renderer.
+    SDL_DestroyRenderer(m_pRenderer);
+    SDL_DestroyWindow(m_pWindow);
+#endif
 }
 
 #define STARTUP_TEST(condition, error) \
@@ -199,6 +219,16 @@ void BaseGameApp::StepLoop() {
         uint32 elapsedTime = now - lastTime;
         lastTime = now;
 
+#ifdef OPENCLAW_PANDORY
+        const double frameStart = pdx::NowMs();
+#ifdef OPENCLAW_TEST
+        static unsigned testFrame = 0;
+        elapsedTime = 16;  // same steps every run
+        ++testFrame;
+        pdx::TestPushKeys(testFrame);
+#endif
+#endif
+
         // This occurs when recovering program from background or after load
         // We want to ignore these situations
         if (elapsedTime > 1000)
@@ -234,6 +264,14 @@ void BaseGameApp::StepLoop() {
                 IEventMgr::Get()->VUpdate(20); // Allow event queue to process for up to 20 ms
                 m_pGame->VOnUpdate(elapsedTime);
             }
+#ifdef OPENCLAW_PANDORY
+            const double renderStart = pdx::NowMs();
+            {
+                float sx = 1.0f, sy = 1.0f;
+                pdx::GetScale(m_pRenderer, &sx, &sy);
+                pdx::SetScale(m_pRenderer, sx, sy);  // restores the viewport after window events
+            }
+#endif
 
             // Render game
             for (auto &pGameView : m_pGame->m_GameViews)
@@ -243,6 +281,17 @@ void BaseGameApp::StepLoop() {
             }
             
             //m_pGame->VRenderDiagnostics();
+#ifdef OPENCLAW_PANDORY
+            pdx::ProfileFrame(renderStart - frameStart, pdx::NowMs() - renderStart,
+                m_pGame->GetGameState() != GameState_IngameRunning);
+#ifdef OPENCLAW_TEST
+            TestReport(testFrame);
+            if (pdx::TestExitFrame(testFrame))
+            {
+                m_IsRunning = false;
+            }
+#endif
+#endif
         }
 
         // Artificially decrease fps. Configurable from console
@@ -284,6 +333,12 @@ int32 BaseGameApp::Run()
 
 void BaseGameApp::OnEvent(SDL_Event& event)
 {
+#ifdef OPENCLAW_PANDORY
+    if (!pdx::TranslateEvent(event))
+    {
+        return;
+    }
+#endif
     switch (event.type)
     {
         case SDL_QUIT:
@@ -409,6 +464,10 @@ void BaseGameApp::SetWindowSize(int width, int height, double scale)
                     (double)height / 480.0);
     }
 
+#ifdef OPENCLAW_PANDORY
+    LOG_WARNING("The picture size is fixed on this device");
+    return;
+#endif
     SDL_SetWindowSize(m_pWindow, width, height);
     m_WindowSize.Set(width, height);
 
@@ -780,8 +839,26 @@ bool BaseGameApp::InitializeDisplay(GameOptions& gameOptions)
         return false;
     }
 
+#ifdef OPENCLAW_PANDORY
+    // The window always covers the screen; the game draws 640x480 inside it (pdx::DisplayInit).
+    int outputW = 0, outputH = 0;
+    Uint32 windowFlags = SDL_WINDOW_SHOWN | SDL_WINDOW_FULLSCREEN_DESKTOP;
+#ifdef OPENCLAW_TEST
+    if (const char* size = getenv("OPENCLAW_TEST_WINDOW"))
+    {
+        if (sscanf(size, "%dx%d", &outputW, &outputH) == 2) windowFlags = SDL_WINDOW_SHOWN;
+    }
+#endif
+    m_pWindow = SDL_CreateWindow(VGetGameTitle(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
+        outputW ? outputW : pdx::GAME_W, outputH ? outputH : pdx::GAME_H, windowFlags);
+    gameOptions.windowWidth = pdx::GAME_W;
+    gameOptions.windowHeight = pdx::GAME_H;
+    gameOptions.isFullscreen = false;
+    gameOptions.isFullscreenDesktop = false;
+#else
     m_pWindow = SDL_CreateWindow(VGetGameTitle(), SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED,
         gameOptions.windowWidth, gameOptions.windowHeight, SDL_WINDOW_SHOWN);
+#endif
     if (m_pWindow == NULL)
     {
         LOG_ERROR("Failed to create main window");
@@ -808,13 +885,26 @@ bool BaseGameApp::InitializeDisplay(GameOptions& gameOptions)
     }
 
     m_pRenderer = SDL_CreateRenderer(m_pWindow, -1, rendererFlags);
+#ifdef OPENCLAW_PANDORY
+    if (m_pRenderer == NULL)
+    {
+        LOG_WARNING("No accelerated renderer: " + std::string(SDL_GetError()));
+        m_pRenderer = SDL_CreateRenderer(m_pWindow, -1, 0);
+    }
+#endif
     if (m_pRenderer == NULL)
     {
         LOG_ERROR("Failed to create SDL2 Renderer. Error: %s" + std::string(SDL_GetError()));
         return false;
     }
 
+#ifdef OPENCLAW_PANDORY
+    SDL_ShowCursor(SDL_DISABLE);
+    pdx::DisplayInit(m_pRenderer);
+    pdx::SetScale(m_pRenderer, (float)gameOptions.scale, (float)gameOptions.scale);
+#else
     SDL_RenderSetScale(m_pRenderer, (float)gameOptions.scale, (float)gameOptions.scale);
+#endif
 
     LOG("Display successfully initialized.");
 
@@ -1234,7 +1324,11 @@ Point BaseGameApp::GetScale()
     uint32 windowFlags = GetWindowFlags();
     Point scale(1.0, 1.0);
 
+#ifdef OPENCLAW_PANDORY
+    pdx::GetScale(m_pRenderer, &scaleX, &scaleY);
+#else
     SDL_RenderGetScale(m_pRenderer, &scaleX, &scaleY);
+#endif
     
     scale.Set((double)scaleX, (double)scaleY);
 
@@ -1243,7 +1337,11 @@ Point BaseGameApp::GetScale()
 
 void BaseGameApp::SetScale(Point scale)
 {
+#ifdef OPENCLAW_PANDORY
+    pdx::SetScale(m_pRenderer, (float)scale.x, (float)scale.y);
+#else
     SDL_RenderSetScale(m_pRenderer, (float)scale.x, (float)scale.y);
+#endif
 }
 
 uint32 BaseGameApp::GetWindowFlags()
@@ -1539,3 +1637,60 @@ void BaseGameApp::RegisterTouchRecognizers(ITouchHandler &touchHandler) {
 std::shared_ptr<ResourceCache> BaseGameApp::GetResourceCache() const {
     return m_pResourceMgr->VGetResourceCacheFromName(ORIGINAL_RESOURCE);
 }
+
+#ifdef OPENCLAW_TEST
+// One line a frame of the game's state, for tests/buttons_test.sh. Also saves OPENCLAW_TEST_SHOT="frame:file.bmp".
+void BaseGameApp::TestReport(unsigned frame)
+{
+    HumanView* pView = GetHumanView();
+    std::string line = "state: f=" + ToStr(frame) + " game=" + ToStr((int)m_pGame->GetGameState());
+    if (pView && pView->TestMenu() && pView->TestMenu()->VIsVisible())
+    {
+        line += " mainmenu=" + pView->TestMenu()->TestDescribe();
+    }
+    if (pView && pView->TestIngameMenu() && pView->TestIngameMenu()->VIsVisible())
+    {
+        line += " ingamemenu=" + pView->TestIngameMenu()->TestDescribe();
+    }
+    StrongActorPtr pClaw = m_pGame->GetClawActor();
+    if (pClaw)
+    {
+        auto pPos = MakeStrongPtr(pClaw->GetComponent<PositionComponent>());
+        auto pPhys = MakeStrongPtr(pClaw->GetComponent<PhysicsComponent>());
+        auto pCtrl = MakeStrongPtr(pClaw->GetComponent<ClawControllableComponent>());
+        auto pAmmo = MakeStrongPtr(pClaw->GetComponent<AmmoComponent>());
+        char buf[256] = "";
+        if (pPos) snprintf(buf, sizeof buf, " x=%d y=%d", (int)pPos->GetX(), (int)pPos->GetY());
+        line += buf;
+        if (pPhys) line += std::string(pPhys->IsJumping() ? " jumping" : "") + (pPhys->IsFalling() ? " falling" : "") +
+            (pPhys->IsClimbing() ? " climbing" : "");
+        if (pCtrl) line += std::string(pCtrl->IsDucking() ? " ducking" : "") + (pCtrl->IsAttackingOrShooting() ? " attacking" : "");
+        if (pAmmo) line += " ammo=" + ToStr((int)pAmmo->GetActiveAmmoType()) + " bullets=" +
+            ToStr((int)pAmmo->GetRemainingAmmo(AmmoType_Pistol));
+    }
+    printf("%s\n", line.c_str());
+    fflush(stdout);
+
+    if (const char* shot = getenv("OPENCLAW_TEST_SHOT"))
+    {
+        unsigned at = 0;
+        char path[512];
+        if (sscanf(shot, "%u:%511s", &at, path) == 2 && at == frame)
+        {
+            int w = 0, h = 0;
+            float sx = 1.0f, sy = 1.0f;
+            pdx::GetScale(m_pRenderer, &sx, &sy);
+            SDL_RenderSetScale(m_pRenderer, 1.0f, 1.0f);
+            SDL_RenderSetViewport(m_pRenderer, NULL);
+            SDL_GetRendererOutputSize(m_pRenderer, &w, &h);
+            SDL_Surface* pSurface = SDL_CreateRGBSurface(0, w, h, 32, 0x00ff0000, 0x0000ff00, 0x000000ff, 0);
+            if (SDL_RenderReadPixels(m_pRenderer, NULL, SDL_PIXELFORMAT_ARGB8888, pSurface->pixels, pSurface->pitch) == 0)
+            {
+                SDL_SaveBMP(pSurface, path);
+            }
+            SDL_FreeSurface(pSurface);
+            pdx::SetScale(m_pRenderer, sx, sy);
+        }
+    }
+}
+#endif

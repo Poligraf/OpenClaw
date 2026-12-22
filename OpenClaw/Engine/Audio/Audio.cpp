@@ -3,6 +3,9 @@
 #include <vector>
 
 #include "Audio.h"
+#ifdef OPENCLAW_PANDORY
+#include "pandory.h"
+#endif
 #include "../Events/EventMgr.h"
 #include "../Events/Events.h"
 
@@ -54,7 +57,11 @@ bool Audio::Initialize(const GameOptions& config)
     }
 
     // Setup audio mode
+#ifdef OPENCLAW_PANDORY
+    if (pdx::OpenAudio(config.frequency, MIX_DEFAULT_FORMAT, config.soundChannels, config.chunkSize) != 0)
+#else
     if (Mix_OpenAudio(config.frequency, MIX_DEFAULT_FORMAT, config.soundChannels, config.chunkSize) != 0)
+#endif
     {
         LOG_ERROR(std::string(Mix_GetError()));
         return false;
@@ -110,6 +117,9 @@ void Audio::Terminate()
 #ifdef _WIN32
     TerminateMidiRPC();
 #endif //_WIN32
+#ifdef OPENCLAW_PANDORY
+    pdx::MusicShutdown();
+#endif
 }
 
 struct _MusicInfo
@@ -179,6 +189,10 @@ static int SetupPlayMusicThread(void* pData)
 
 void Audio::PlayMusic(const char* musicData, size_t musicSize, bool looping)
 {
+#ifdef OPENCLAW_PANDORY
+    pdx::MusicPlay(musicData, musicSize, looping, m_bMusicOn ? m_MusicVolume : -1);
+    return;
+#endif
     _MusicInfo* pMusicInfo = new _MusicInfo(musicData, musicSize, looping, m_bMusicOn ? m_MusicVolume : -1);
 
     // Playing music track takes ALOT of time for some reason so play it in another thread
@@ -188,6 +202,10 @@ void Audio::PlayMusic(const char* musicData, size_t musicSize, bool looping)
 
 void Audio::PauseMusic()
 {
+#ifdef OPENCLAW_PANDORY
+    pdx::MusicPause(true);
+    return;
+#endif
 #ifdef _WIN32
     RpcTryExcept
     {
@@ -205,6 +223,10 @@ void Audio::PauseMusic()
 
 void Audio::ResumeMusic()
 {
+#ifdef OPENCLAW_PANDORY
+    pdx::MusicPause(false);
+    return;
+#endif
 #ifdef _WIN32
     RpcTryExcept
     {
@@ -223,6 +245,10 @@ void Audio::ResumeMusic()
 
 void Audio::StopMusic()
 {
+#ifdef OPENCLAW_PANDORY
+    pdx::MusicStop();
+    return;
+#endif
 #ifdef _WIN32
     RpcTryExcept
     {
@@ -259,7 +285,11 @@ void Audio::SetMusicVolume(int volumePercentage)
     }
     RpcEndExcept
 #else
+#ifdef OPENCLAW_PANDORY
+    pdx::MusicVolume(m_MusicVolume);
+#else
     Mix_VolumeMusic(m_MusicVolume);
+#endif
 #endif //_WIN32
 }
 

@@ -142,6 +142,10 @@ public:
 
     bool Initialize(TiXmlElement* pElem);
 
+#ifdef OPENCLAW_TEST
+    std::string TestDescribe();
+#endif
+
 private:
     void SwitchPageDelegate(IEventDataPtr pEventData);
     void ModifyMenuItemVisibilityDelegate(IEventDataPtr pEventData);
@@ -193,6 +197,9 @@ public:
     void OnPageLoaded();
 
     shared_ptr<ScreenElementMenuItem> FindMenuItemByName(std::string name);
+#ifdef OPENCLAW_TEST
+    std::string TestActiveItem();
+#endif
 
 private:
     void DeactivateAllMenuItems();
