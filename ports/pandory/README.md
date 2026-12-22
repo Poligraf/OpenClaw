@@ -3,6 +3,7 @@
 ## Build
     sh ports/pandory/build.sh [--sdk /opt/pandorydx]      # -> build/pandory/openclaw
     sh ports/pandory/package.sh [--out DIR]               # -> DIR/openclaw.zip (builds first)
+    sh ports/pandory/package.sh --out DIR --pgo /path/to/CLAW.REZ   # profile-guided (pgo.sh), about half an hour
 
 `build.sh` fetches pinned sources (SDL_mixer 2.0.4, SDL_ttf 2.0.15, SDL2_gfx 1.0.4, FreeType 2.8.1
 headers, SDL 2.0.7 and SDL_image 2.0.1 headers, TinySoundFont, TimGM6mb) and checks their SHA-256.
@@ -24,3 +25,10 @@ cabinet button through the real game and checks what the game did.
 | Fixes | textures are freed before the renderer, and empty textures are not passed to SDL (`sdl207_compat.h`): the device's SDL 2.0.7 asserted on both, stopping the game on level load and on quit |
 
 No frame skip: the game moves by elapsed time, so a slow frame does not slow it down.
+
+## Profile-guided build
+
+`pgo.sh` builds an instrumented ARM program with scripted keys (`OPENCLAW_TEST`), plays the menus and levels 1-13
+with it under `qemu-arm-static`, then rebuilds without the hooks using the recorded counts. It needs your own
+`CLAW.REZ`, read in place. The counts (`*.gcda`) stay in the build folder. The speed gain is not measured on the
+device: compare the `profile:` lines.

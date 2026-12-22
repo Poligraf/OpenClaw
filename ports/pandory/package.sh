@@ -1,18 +1,24 @@
 #!/bin/sh
-# Build and package. Usage: sh ports/pandory/package.sh [--sdk DIR] [--out DIR]
+# Build and package. Usage: sh ports/pandory/package.sh [--sdk DIR] [--out DIR] [--pgo CLAW.REZ]
+# --pgo builds with a profile recorded from your own game data (pgo.sh; about half an hour).
 set -e
-SDK=/opt/pandorydx; OUT=
+SDK=/opt/pandorydx; OUT=; REZ=
 SRC=$(cd "$(dirname "$0")/../.." && pwd)
 while [ $# -gt 0 ]; do
 	case $1 in
 		--sdk) SDK=$2; shift 2 ;;
 		--out) OUT=$2; shift 2 ;;
-		*) echo "usage: $0 [--sdk DIR] [--out DIR]" >&2; exit 2 ;;
+		--pgo) REZ=$2; shift 2 ;;
+		*) echo "usage: $0 [--sdk DIR] [--out DIR] [--pgo CLAW.REZ]" >&2; exit 2 ;;
 	esac
 done
 OUT=${OUT:-$SRC/build/dist}
 B=$SRC/build/pandory
-sh "$SRC/ports/pandory/build.sh" --sdk "$SDK" --out "$B"
+if [ -n "$REZ" ]; then
+	sh "$SRC/ports/pandory/pgo.sh" --sdk "$SDK" --out "$B" --rez "$REZ"
+else
+	sh "$SRC/ports/pandory/build.sh" --sdk "$SDK" --out "$B"
+fi
 S=$(mktemp -d)
 G=$S/openclaw/pandory/openclaw
 mkdir -p "$G/licenses" "$S/openclaw/roms_pandory/scripts" "$OUT"
