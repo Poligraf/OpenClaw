@@ -108,5 +108,18 @@ check(rc == 0 and max(st or [0]) < 1990, 'QUIT leaves the game with code 0 (last
 rc, st, err = run(INTO + [(300, START, 'd')] + press(320, D) + [(340, START, 'u')], 900)
 check(rc == 0 and max(st or [0]) < 400 and 'quit: Start + button 4' in err, 'hold Start + button 4 quits, code 0')
 
+# No save file, and a damaged one: the game must still start and a new game must reach level 1
+saves = os.path.join(RUN, 'SAVES.XML')
+for what, content in (('no SAVES.XML', None), ('a damaged SAVES.XML', '<GameSaves><Lev')):
+    if os.path.exists(saves):
+        os.remove(saves)
+    if content:
+        with open(saves, 'w') as f:
+            f.write(content)
+    rc, st, err = run(INTO, 320)
+    check(rc == 0 and num(st.get(300, {}), 'x') > 0, 'with %s the game starts and level 1 loads' % what)
+    check(os.path.exists(saves) and '<LevelNumber>1<' in open(saves).read().replace(' ', ''),
+          'with %s a new save file is written' % what)
+
 print('buttons_test: %s' % ('%d FAILED' % len(failures) if failures else 'all passed'))
 sys.exit(1 if failures else 0)

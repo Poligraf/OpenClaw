@@ -92,6 +92,25 @@ bool BaseGameLogic::Initialize()
 
     TiXmlDocument gameSaves(savesFilePath.c_str());
     gameSaves.LoadFile();
+#ifdef OPENCLAW_PANDORY
+    // A missing or damaged save file must not stop the game: start a fresh one (level 1).
+    if (gameSaves.Error())
+    {
+        LOG_WARNING("Cannot read " + savesFilePath + " (" + std::string(gameSaves.ErrorDesc()) + "): starting a new one");
+        const std::string damaged = savesFilePath + ".bad";
+        rename(savesFilePath.c_str(), damaged.c_str());  // keeps a damaged file; fails if there was none
+        gameSaves.Clear();
+        gameSaves.ClearError();
+        gameSaves.Parse("<GameSaves><Level><LevelNumber>1</LevelNumber><LevelName>La Roca</LevelName>"
+            "<Checkpoint><CheckpointNumber>0</CheckpointNumber><Score>0</Score><Health>100</Health><Lives>3</Lives>"
+            "<BulletCount>10</BulletCount><MagicCount>5</MagicCount><DynamiteCount>3</DynamiteCount>"
+            "</Checkpoint></Level></GameSaves>");
+        if (!gameSaves.Error() && !gameSaves.SaveFile(savesFilePath.c_str()))
+        {
+            LOG_WARNING("Cannot write " + savesFilePath + ": progress will not be kept");
+        }
+    }
+#endif
     if (gameSaves.Error())
     {
         LOG_ERROR("Error while loading " + savesFilePath

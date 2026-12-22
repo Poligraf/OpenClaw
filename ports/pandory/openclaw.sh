@@ -25,7 +25,7 @@ if [ ! -f CLAW.REZ ]; then
     exit 1
 fi
 # Your saved games are never overwritten by an update.
-[ -f SAVES.XML ] || cp SAVES.XML.default SAVES.XML
+[ -f SAVES.XML ] || cp SAVES.XML.default SAVES.XML >> "$LOG" 2>&1
 # Sound: the stock sound setup, then the stock card ("default" can be busy).
 [ -x /usr/bin/av_config_hp.sh ] && /usr/bin/av_config_hp.sh --set-playback internal >/dev/null 2>&1
 amixer cset name='Playback Path' 'HP' >/dev/null 2>&1
