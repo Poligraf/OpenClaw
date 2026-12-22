@@ -14,7 +14,6 @@ const char* PowerupSparkleAIComponent::g_Name = "PowerupSparkleAIComponent";
 PowerupSparkleAIComponent::PowerupSparkleAIComponent()
     :
     m_TargetSize(Point(40, 110)),
-    m_pTargetPositionComponent(NULL),
     m_pPositonComponent(NULL)
 { }
 
@@ -63,12 +62,12 @@ void PowerupSparkleAIComponent::VOnAnimationLooped(Animation* pAnimation)
     ChooseNewPosition();
 }
 
-void PowerupSparkleAIComponent::SetTargetPositionComponent(PositionComponent* pTarget)
+void PowerupSparkleAIComponent::SetTargetPositionComponent(const shared_ptr<PositionComponent>& pTarget)
 {
     assert(pTarget);
     m_pTargetPositionComponent = pTarget;
 
-    shared_ptr<EventData_Teleport_Actor> pEvent(new EventData_Teleport_Actor(m_pOwner->GetGUID(), m_pTargetPositionComponent->GetPosition()));
+    shared_ptr<EventData_Teleport_Actor> pEvent(new EventData_Teleport_Actor(m_pOwner->GetGUID(), pTarget->GetPosition()));
     IEventMgr::Get()->VTriggerEvent(pEvent);
 
     ChooseNewPosition();
@@ -77,9 +76,13 @@ void PowerupSparkleAIComponent::SetTargetPositionComponent(PositionComponent* pT
 void PowerupSparkleAIComponent::ChooseNewPosition()
 {
     assert(m_pPositonComponent);
-    assert(m_pTargetPositionComponent);
+    shared_ptr<PositionComponent> pTarget = m_pTargetPositionComponent.lock();
+    if (!pTarget)
+    {
+        return;
+    }
 
-    Point targetPos = m_pTargetPositionComponent->GetPosition();
+    Point targetPos = pTarget->GetPosition();
     srand((long)this + (int)m_pPositonComponent->GetX() + (int)m_pPositonComponent->GetY() + time(NULL));
     m_pPositonComponent->SetX(targetPos.x - m_TargetSize.x / 2 + rand() % (int)m_TargetSize.x);
     m_pPositonComponent->SetY(targetPos.y - m_TargetSize.y / 2 + rand() % (int)m_TargetSize.y);

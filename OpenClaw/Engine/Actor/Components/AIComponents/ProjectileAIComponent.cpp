@@ -98,7 +98,7 @@ void ProjectileAIComponent::VPostInit()
         assert(pPowerupSparkleAIComponent);
 
         pPowerupSparkleAIComponent->SetTargetSize(pPhysicsComponent->GetBodySize());
-        pPowerupSparkleAIComponent->SetTargetPositionComponent(pPositionComponent.get());
+        pPowerupSparkleAIComponent->SetTargetPositionComponent(pPositionComponent);
         
         shared_ptr<ActorRenderComponent> pSparkleRenderComponent = MakeStrongPtr(pPowerupSparkle->GetComponent<ActorRenderComponent>());
         assert(pSparkleRenderComponent != nullptr);

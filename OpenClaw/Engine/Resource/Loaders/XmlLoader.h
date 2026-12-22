@@ -21,6 +21,10 @@ public:
     virtual std::string VGetPattern() { return "*.xml"; }
     virtual bool VUseRawFile() { return false; }
     virtual bool VDiscardRawBufferAfterLoad() { return true; }
+#ifdef OPENCLAW_PANDORY
+    // the XML parser reads up to a terminating zero; without it, it ran past the end of the data
+    virtual bool VAddNullZero() { return true; }
+#endif
     virtual uint32 VGetLoadedResourceSize(char* rawBuffer, uint32 rawSize) { return rawSize; }
     virtual bool VLoadResource(char* rawBuffer, uint32 rawSize, std::shared_ptr<ResourceHandle> handle);
 

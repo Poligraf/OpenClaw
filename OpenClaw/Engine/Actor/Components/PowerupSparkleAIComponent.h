@@ -19,7 +19,7 @@ public:
     virtual void VPostPostInit() override;
     virtual TiXmlElement* VGenerateXml() override;
 
-    void SetTargetPositionComponent(PositionComponent* pTarget);
+    void SetTargetPositionComponent(const shared_ptr<PositionComponent>& pTarget);
     void SetTargetSize(const Point& targetSize) { m_TargetSize = targetSize; }
 
     virtual void VOnAnimationLooped(Animation* pAnimation) override;
@@ -27,7 +27,8 @@ public:
 private:
     void ChooseNewPosition();
 
-    PositionComponent* m_pTargetPositionComponent;
+    // weak: the followed actor can be destroyed before its sparkles
+    std::weak_ptr<PositionComponent> m_pTargetPositionComponent;
     PositionComponent* m_pPositonComponent;
     Point m_TargetSize;
 };

@@ -62,7 +62,7 @@ void PowerupComponent::VPostInit()
             MakeStrongPtr(pPowerupSparkle->GetComponent<PowerupSparkleAIComponent>(PowerupSparkleAIComponent::g_Name));
         assert(pPowerupSparkleAIComponent);
 
-        pPowerupSparkleAIComponent->SetTargetPositionComponent(pPositionComponent.get());
+        pPowerupSparkleAIComponent->SetTargetPositionComponent(pPositionComponent);
         pPowerupSparkleAIComponent->SetTargetSize(pPhysicsComponent->GetBodySize());
 
         m_PowerupSparkles.push_back(pPowerupSparkle);
