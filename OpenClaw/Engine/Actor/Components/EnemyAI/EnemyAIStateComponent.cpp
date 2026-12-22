@@ -1182,7 +1182,10 @@ bool BaseAttackAIStateComponent::VCanEnter()
     // Since the first found actor is picked
 
     // TODO: Revisit this if enemy ever has more than one attack action per AttackAIStateComponent
-    EnemyAttackAction& action = *m_AttackActions[m_CurrentAttackActionIdx];
+    // The index is one past the last action between that attack frame and the end of its animation; Claw dying
+    // in that window got here and read past the list (seen as a segfault on level 12).
+    const size_t actionIdx = (size_t)m_CurrentAttackActionIdx < m_AttackActions.size() ? m_CurrentAttackActionIdx : 0;
+    EnemyAttackAction& action = *m_AttackActions[actionIdx];
 
     // Check if enemy is within line of sight
     Point fromPoint = m_pOwner->GetPositionComponent()->GetPosition() + action.agroSensorFixture.offset;
