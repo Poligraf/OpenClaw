@@ -42,10 +42,11 @@ void SaveFlush();
 enum Cost { COST_LOAD, COST_SOUND, COSTS };
 class CostTimer {
 public:
-    explicit CostTimer(Cost what);
+    explicit CostTimer(Cost what, const char* name = NULL);
     ~CostTimer();
 private:
     Cost m_what;
+    const char* m_name;
     double m_start;
 };
 

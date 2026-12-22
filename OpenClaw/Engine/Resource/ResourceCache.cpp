@@ -292,7 +292,7 @@ std::shared_ptr<ResourceHandle> ResourceCache::Load(Resource* r)
     std::shared_ptr<IResourceLoader> loader;
     std::shared_ptr<ResourceHandle> handle;
 #ifdef OPENCLAW_PANDORY
-    pdx::CostTimer cost(pdx::COST_LOAD);
+    pdx::CostTimer cost(pdx::COST_LOAD, r->GetName().c_str());
 #endif
 
     for (auto resourceLoader : _resourceLoaderList)

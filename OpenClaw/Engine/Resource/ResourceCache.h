@@ -178,6 +178,9 @@ public:
     std::vector<std::string> GetAllFilesInDirectory(const char* directoryPath);
 
     void Flush();
+#ifdef OPENCLAW_PANDORY
+    void Drop(Resource* r) { std::shared_ptr<ResourceHandle> handle(Find(r)); if (handle) Free(handle); }
+#endif
 
     bool IsUsingDevelopmentDirectories() { assert(_resourceFile != NULL); return _resourceFile->VIsUsingDevelopmentDIrectories(); }
 

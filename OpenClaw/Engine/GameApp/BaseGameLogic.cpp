@@ -1,5 +1,6 @@
 #ifdef OPENCLAW_PANDORY
 #include "pandory.h"
+#include "../Resource/Loaders/WavLoader.h"
 #endif
 #include "../Actor/ActorFactory.h"
 #include "../UserInterface/HumanView.h"
@@ -235,6 +236,9 @@ bool BaseGameLogic::VLoadGame(const char* xmlLevelResource)
     assert(pBackgroundImage->GetTexture() != NULL);
 
     RenderLoadingScreen(pBackgroundImage, backgroundRect, scale, loadingProgress);
+#ifdef OPENCLAW_PANDORY
+    WavResourceLoader::PreloadSounds(m_pCurrentLevel->GetLevelNumber());
+#endif
 
     // ============== LEVEL LOADING ==============
 

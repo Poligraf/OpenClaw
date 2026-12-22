@@ -29,6 +29,10 @@ public:
     virtual bool VLoadResource(char* rawBuffer, uint32 rawSize, std::shared_ptr<ResourceHandle> handle);
 
     static shared_ptr<Mix_Chunk> LoadAndReturnSound(const char* resourceString);
+#ifdef OPENCLAW_PANDORY
+    static void PreloadSounds(int levelNumber);
+    static void ForgetSounds();
+#endif
     static std::shared_ptr<WavResourceLoader> Create();
 };
 

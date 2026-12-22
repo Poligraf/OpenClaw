@@ -5,6 +5,7 @@
 #include "Audio.h"
 #ifdef OPENCLAW_PANDORY
 #include "pandory.h"
+#include "../Resource/Loaders/WavLoader.h"
 #endif
 #include "../Events/EventMgr.h"
 #include "../Events/Events.h"
@@ -118,6 +119,7 @@ void Audio::Terminate()
     TerminateMidiRPC();
 #endif //_WIN32
 #ifdef OPENCLAW_PANDORY
+    WavResourceLoader::ForgetSounds();  // before the audio device is gone
     pdx::MusicShutdown();
 #endif
 }

@@ -445,25 +445,35 @@ void FramePace()
 static double s_costMs[COSTS];
 static int s_costCount[COSTS];
 
-CostTimer::CostTimer(Cost what) : m_what(what), m_start(NowMs()) {}
+static std::string s_loaded;  // the first few things this frame read
+
+CostTimer::CostTimer(Cost what, const char* name) : m_what(what), m_name(name), m_start(NowMs()) {}
 CostTimer::~CostTimer()
 {
-    s_costMs[m_what] += NowMs() - m_start;
+    const double ms = NowMs() - m_start;
+    s_costMs[m_what] += ms;
+    if (m_name && s_costCount[m_what] < 4) {
+        char item[128];
+        snprintf(item, sizeof item, " %s=%.0f", m_name, ms);
+        s_loaded += item;
+    }
     ++s_costCount[m_what];
 }
 
-static void SlowFrame(double total, double updateMs, double renderMs, double presentMs, long faults)
+static void SlowFrame(const char* what, double total, double updateMs, double renderMs, double presentMs, long faults)
 {
-    fprintf(stderr, "slow: %.0f ms between pictures | game %.0f picture %.0f present %.0f | data loaded %d (%.0f ms), "
-            "sounds started %d (%.0f ms), disk page faults %ld\n",
-            total, updateMs, renderMs, presentMs, s_costCount[COST_LOAD], s_costMs[COST_LOAD],
-            s_costCount[COST_SOUND], s_costMs[COST_SOUND], faults);
+    fprintf(stderr, "%s: %.0f ms | game %.0f picture %.0f present %.0f | data loaded %d (%.0f ms), "
+            "sounds started %d (%.0f ms), disk page faults %ld%s%s\n",
+            what, total, updateMs, renderMs, presentMs, s_costCount[COST_LOAD], s_costMs[COST_LOAD],
+            s_costCount[COST_SOUND], s_costMs[COST_SOUND], faults,
+            s_loaded.empty() ? "" : " |", s_loaded.c_str());
 }
 
 static void ClearCosts()
 {
     memset(s_costMs, 0, sizeof s_costMs);
     memset(s_costCount, 0, sizeof s_costCount);
+    s_loaded.clear();
 }
 
 void ProfileFrame(double updateMs, double renderMs, bool ignore)
@@ -480,7 +490,7 @@ void ProfileFrame(double updateMs, double renderMs, bool ignore)
     const long faults = usage.ru_majflt - lastFaults;
     lastFaults = usage.ru_majflt;
     if (ignore || updateMs + renderMs > 100.0) {  // pauses, menus, loading
-        if (!ignore) fprintf(stderr, "stall: one frame took %.0f ms\n", updateMs + renderMs);
+        if (!ignore) SlowFrame("stall", updateMs + renderMs, updateMs, renderMs - p, p, faults);
         frames = late = 0;
         update = render = present = worst = previous = 0;
         ClearCosts();
@@ -494,7 +504,7 @@ void ProfileFrame(double updateMs, double renderMs, bool ignore)
         static int reported = 0;  // not a line for every frame of a slow stretch
         if (now - previous > 40.0 && reported < 200) {
             ++reported;
-            SlowFrame(now - previous, updateMs, renderMs - p, p, faults);
+            SlowFrame("slow", now - previous, updateMs, renderMs - p, p, faults);
         }
     }
     ClearCosts();

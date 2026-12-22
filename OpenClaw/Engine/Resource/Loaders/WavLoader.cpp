@@ -2,6 +2,10 @@
 
 #include "../../GameApp/BaseGameApp.h"
 
+#ifdef OPENCLAW_PANDORY
+#include <map>
+#endif
+
 //=================================================================================================
 // class WavResourceExtraData
 //
@@ -66,9 +70,53 @@ uint32 WavResourceLoader::VGetLoadedResourceSize(char* rawBuffer, uint32 rawSize
     return pSound->alen;
 }
 
+#ifdef OPENCLAW_PANDORY
+// Sounds stay loaded. Reading one from the card and converting it when it was first played (or again after the
+// resource cache had dropped it) stopped the game for 20-60 ms on the device.
+static std::map<std::string, shared_ptr<Mix_Chunk>> s_sounds;
+
+void WavResourceLoader::ForgetSounds()
+{
+    s_sounds.clear();
+}
+
+void WavResourceLoader::PreloadSounds(int levelNumber)
+{
+    ForgetSounds();
+    auto pCache = g_pApp->GetResourceCache();
+    const std::string patterns[] = { "/CLAW/SOUNDS/*", "/GAME/SOUNDS/*", "/LEVEL" + ToStr(levelNumber) + "/SOUNDS/*" };
+    uint32 bytes = 0;
+    for (const std::string& pattern : patterns)
+    {
+        for (const std::string& name : pCache->Match(pattern))
+        {
+            if (name.size() < 4 || name.compare(name.size() - 4, 4, ".wav") != 0)
+            {
+                continue;
+            }
+            shared_ptr<Mix_Chunk> pSound = LoadAndReturnSound(name.c_str());
+            if (pSound)
+            {
+                bytes += pSound->alen;
+            }
+            Resource resource(name);
+            pCache->Drop(&resource);  // the sound lives here now; leave the cache's room to the pictures
+        }
+    }
+    LOG("Sounds loaded ahead: " + ToStr((int)s_sounds.size()) + ", " + ToStr((int)(bytes / 1024)) + " KB");
+}
+#endif
+
 shared_ptr<Mix_Chunk> WavResourceLoader::LoadAndReturnSound(const char* resourceString)
 {
     Resource resource(resourceString);
+#ifdef OPENCLAW_PANDORY
+    auto loaded = s_sounds.find(resource.GetName());
+    if (loaded != s_sounds.end())
+    {
+        return loaded->second;
+    }
+#endif
 
     shared_ptr<ResourceHandle> handle = g_pApp->GetResourceCache()->GetHandle(&resource);
     shared_ptr<WavResourceExtraData> extraData = std::static_pointer_cast<WavResourceExtraData>(handle->GetExtraData());
@@ -79,6 +127,9 @@ shared_ptr<Mix_Chunk> WavResourceLoader::LoadAndReturnSound(const char* resource
         return NULL;
     }
 
+#ifdef OPENCLAW_PANDORY
+    s_sounds[resource.GetName()] = extraData->GetSound();
+#endif
     return extraData->GetSound();
 }
 
