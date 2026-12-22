@@ -62,6 +62,12 @@ endif(Android)
 
 add_subdirectory(OpenClaw)
 
+# Pandory DX
+option(PANDORY "Build for the Pandory DX" OFF)
+if (PANDORY)
+    include(ports/pandory/pandory.cmake)
+endif (PANDORY)
+
 # Linker settings
 list(APPEND TARGET_LIBS
     libwap
