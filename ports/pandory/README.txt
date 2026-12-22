@@ -29,6 +29,7 @@ FILES
   SAVES.XML     your saved games (made from SAVES.XML.default, never overwritten by an update)
   config.xml    settings (an update replaces it)
   openclaw.log  the log of the last run; make an empty file called nolog to stop it
+  ASSETS/, ASSETS.ZIP  the engine's own data (the game reads the ZIP)
   music.sf2     the instruments for the music. Delete it to play without music and save
                 about 12 MB of memory.
 

@@ -20,6 +20,7 @@ OUT=$(cd "$OUT" && pwd)
 cp "$B/openclaw" "$G/openclaw"
 "$SDK/existing_toolchain_gcc_6.3.1_linaro/bin/arm-linux-gnueabihf-strip" "$G/openclaw"
 cp "$SRC/Build_Release/ASSETS.ZIP" "$SRC/Build_Release/clacon.ttf" "$SRC/Build_Release/console02.tga" "$G/"
+cp -r "$SRC/Build_Release/ASSETS" "$G/ASSETS"
 cp "$SRC/ports/pandory/config/config.xml" "$G/config.xml"
 cp "$SRC/ports/pandory/config/SAVES.XML" "$G/SAVES.XML.default"
 cp "$B/deps/soundfont/TimGM6mb.sf2" "$G/music.sf2"
