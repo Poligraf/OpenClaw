@@ -46,7 +46,7 @@ public:
     ~CostTimer();
 private:
     Cost m_what;
-    const char* m_name;
+    std::string m_name;  // a copy: callers pass the c_str() of a temporary
     double m_start;
 };
 

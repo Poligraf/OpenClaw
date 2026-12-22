@@ -447,14 +447,14 @@ static int s_costCount[COSTS];
 
 static std::string s_loaded;  // the first few things this frame read
 
-CostTimer::CostTimer(Cost what, const char* name) : m_what(what), m_name(name), m_start(NowMs()) {}
+CostTimer::CostTimer(Cost what, const char* name) : m_what(what), m_name(name ? name : ""), m_start(NowMs()) {}
 CostTimer::~CostTimer()
 {
     const double ms = NowMs() - m_start;
     s_costMs[m_what] += ms;
-    if (m_name && s_costCount[m_what] < 4) {
+    if (!m_name.empty() && s_costCount[m_what] < 4) {
         char item[128];
-        snprintf(item, sizeof item, " %s=%.0f", m_name, ms);
+        snprintf(item, sizeof item, " %s=%.0f", m_name.c_str(), ms);
         s_loaded += item;
     }
     ++s_costCount[m_what];
