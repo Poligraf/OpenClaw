@@ -37,6 +37,36 @@ for P in $(fuser /dev/snd/pcmC*p 2>/dev/null); do
 done
 echo "audio: /tmp/alsa_device.cfg = $(cat /tmp/alsa_device.cfg 2>/dev/null), AUDIODEV=$AUDIODEV, card held by:${HOLD:- nobody}" >> "$LOG"
 echo "volume: mixer at $(amixer cget name='Master Playback Volume' 2>/dev/null | sed -n 's/.*: values=//p')" >> "$LOG"
+# Swap, in case a late level does not fit in memory: a 128 MB file on the card, on only while the game runs.
+# Made once (the first start takes longer). An empty file named "noswap" here turns it off.
+SWAP="${GAME_DIR}/swapfile"
+SWAP_ON=""
+swap_off() {
+    [ -n "$SWAP_ON" ] && swapoff "$SWAP" >> "$LOG" 2>&1
+    SWAP_ON=""
+}
+if [ ! -e noswap ]; then
+    if [ "$(wc -c 2>/dev/null < "$SWAP")" != 134217728 ]; then
+        rm -f "$SWAP"
+        FREE_KB=$(df -k . 2>/dev/null | awk 'END { print $(NF-2) }')
+        if [ "${FREE_KB:-0}" -gt 200000 ] 2>/dev/null; then
+            echo "swap: making a 128 MB file (once)" >> "$LOG"
+            dd if=/dev/zero of="$SWAP" bs=1048576 count=128 >/dev/null 2>&1 || rm -f "$SWAP"
+            sync
+        else
+            echo "swap: not enough room on the card (${FREE_KB:-?} KB free)" >> "$LOG"
+        fi
+    fi
+    if [ -f "$SWAP" ]; then
+        if grep -q 'openclaw/swapfile' /proc/swaps 2>/dev/null; then
+            SWAP_ON=1  # left on by a run that was cut short
+        elif mkswap "$SWAP" >/dev/null 2>> "$LOG" && swapon "$SWAP" >> "$LOG" 2>&1; then
+            SWAP_ON=1
+        fi
+    fi
+    echo "swap: ${SWAP_ON:+on, }$(grep -E '^SwapTotal' /proc/meminfo 2>/dev/null)" >> "$LOG"
+fi
+trap 'swap_off; exit 143' HUP INT TERM
 # OPENCLAW_SCALE=integer|fit|stretch : how the 640x480 picture fills a larger screen.
 # OPENCLAW_FPS=0 turns the 60 fps pacing off (the game then runs as fast as it can).
 # OPENCLAW_PROFILE=1 logs frame timing every 120 frames.
@@ -45,4 +75,5 @@ OPENCLAW_PROFILE=1 \
     ./"$BIN_NAME" >> "$LOG" 2>&1
 EXIT_CODE=$?
 echo "${BIN_NAME} exit code: $EXIT_CODE (128 + n: killed by signal n)" >> "$LOG"
+swap_off
 exit "$EXIT_CODE"

@@ -41,6 +41,7 @@ KNOWN LIMITS
 SWITCHES (edit roms_pandory/scripts/openclaw.sh)
   OPENCLAW_SCALE=integer|fit|stretch   how the 640x480 picture fills a larger screen
   OPENCLAW_FPS=60                      frames a second (0 = as fast as it can)
+  noswap (an empty file here)          no swap; otherwise a 128 MB "swapfile" is made here and used while you play
   OPENCLAW_PROFILE=1                   frame timing and memory in the log
 
 LICENCE  GPL-3.0 (LICENSE.txt); third-party licences in licenses/.
