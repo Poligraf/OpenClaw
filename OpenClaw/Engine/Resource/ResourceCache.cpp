@@ -379,6 +379,9 @@ std::shared_ptr<ResourceHandle> ResourceCache::Load(Resource* r)
     }
 
     _lruList.push_front(handle);
+#ifdef OPENCLAW_PANDORY
+    handle->_lruPos = _lruList.begin();
+#endif
     _resourceMap[r->GetName()] = handle;
 
     return handle;
@@ -391,8 +394,13 @@ std::shared_ptr<ResourceHandle> ResourceCache::Find(Resource* r)
 
 void ResourceCache::Update(std::shared_ptr<ResourceHandle> handle)
 {
+#ifdef OPENCLAW_PANDORY
+    // Upstream searched the whole list (thousands of entries) on every use of something already loaded.
+    _lruList.splice(_lruList.begin(), _lruList, handle->_lruPos);
+#else
     _lruList.remove(handle);
     _lruList.push_front(handle);
+#endif
 }
 
 char* ResourceCache::Allocate(uint32 size)
@@ -459,7 +467,11 @@ bool ResourceCache::MakeRoom(uint32 size)
 
 void ResourceCache::Free(std::shared_ptr<ResourceHandle> gonner)
 {
+#ifdef OPENCLAW_PANDORY
+    _lruList.erase(gonner->_lruPos);
+#else
     _lruList.remove(gonner);
+#endif
     _resourceMap.erase(gonner->GetName());
 }
 

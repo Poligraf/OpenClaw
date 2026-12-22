@@ -153,6 +153,11 @@ protected:
     ResourceCache* _resourceCache;
 
 private:
+#ifdef OPENCLAW_PANDORY
+    // Where this handle sits in the cache's least-recently-used list, so it can be moved without a search.
+    friend class ResourceCache;
+    std::list<std::shared_ptr<ResourceHandle>>::iterator _lruPos;
+#endif
 };
 
 typedef std::list<std::shared_ptr<ResourceHandle>> ResourceHandleList;
