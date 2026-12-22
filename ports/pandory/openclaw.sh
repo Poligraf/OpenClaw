@@ -38,6 +38,7 @@ done
 echo "audio: /tmp/alsa_device.cfg = $(cat /tmp/alsa_device.cfg 2>/dev/null), AUDIODEV=$AUDIODEV, card held by:${HOLD:- nobody}" >> "$LOG"
 echo "volume: mixer at $(amixer cget name='Master Playback Volume' 2>/dev/null | sed -n 's/.*: values=//p')" >> "$LOG"
 # OPENCLAW_SCALE=integer|fit|stretch : how the 640x480 picture fills a larger screen.
+# OPENCLAW_FPS=0 turns the 60 fps pacing off (the game then runs as fast as it can).
 # OPENCLAW_PROFILE=1 logs frame timing every 120 frames.
 HOME="$GAME_DIR" \
 OPENCLAW_PROFILE=1 \

@@ -30,6 +30,7 @@ void MusicShutdown();
 // profile: line (OPENCLAW_PROFILE=1).
 void ProfileFrame(double updateMs, double renderMs, bool ignore);
 void Present(SDL_Renderer* renderer);
+void FramePace();  // end of a frame: 60 a second
 double NowMs();
 
 void Startup();  // crash note and the start-up log lines

@@ -284,6 +284,9 @@ void BaseGameApp::StepLoop() {
 #ifdef OPENCLAW_PANDORY
             pdx::ProfileFrame(renderStart - frameStart, pdx::NowMs() - renderStart,
                 m_pGame->GetGameState() != GameState_IngameRunning);
+#ifndef OPENCLAW_TEST
+            pdx::FramePace();
+#endif
 #ifdef OPENCLAW_TEST
             TestReport(testFrame);
             if (pdx::TestExitFrame(testFrame))

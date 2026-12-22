@@ -4,6 +4,7 @@
 
 #include <SDL2/SDL_mixer.h>
 
+#include <errno.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -310,30 +311,63 @@ static int ResidentKB()
     return kb;
 }
 
+// Frame pacing. The device's SDL reports vsync but does not wait for the screen: the game ran at 60-105 fps on the
+// 60 Hz panel and pictures were dropped unevenly. Start every frame 1/60 s after the previous one.
+void FramePace()
+{
+    static int fps = -1;
+    static struct timespec next;
+    if (fps < 0) {
+        const char* e = getenv("OPENCLAW_FPS");
+        fps = e && *e ? atoi(e) : 60;  // 0 = not paced
+        if (fps < 0 || fps > 240) fps = 60;
+        clock_gettime(CLOCK_MONOTONIC, &next);
+    }
+    if (fps == 0) return;
+    next.tv_nsec += 1000000000L / fps;
+    if (next.tv_nsec >= 1000000000L) { next.tv_nsec -= 1000000000L; ++next.tv_sec; }
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const double ahead = (next.tv_sec - now.tv_sec) * 1000.0 + (next.tv_nsec - now.tv_nsec) / 1e6;
+    if (ahead <= 0) {  // late: no catching up with a burst of short frames
+        if (ahead < -1000.0 / fps) next = now;
+        return;
+    }
+    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, NULL) == EINTR) {}
+}
+
 void ProfileFrame(double updateMs, double renderMs, bool ignore)
 {
     static int frames = 0;
-    static double update = 0, render = 0, present = 0, start = 0;
+    static double update = 0, render = 0, present = 0, start = 0, previous = 0, worst = 0;
+    static int late = 0;
     const double p = s_presentMs;
     s_presentMs = 0.0;
     if (!Profiling()) return;
     if (ignore || updateMs + renderMs > 100.0) {  // pauses, menus, loading
-        frames = 0;
-        update = render = present = 0;
+        if (!ignore) fprintf(stderr, "stall: one frame took %.0f ms\n", updateMs + renderMs);
+        frames = late = 0;
+        update = render = present = worst = previous = 0;
         return;
     }
-    if (frames == 0) start = NowMs();
+    const double now = NowMs();
+    if (frames == 0) start = now;
+    if (previous > 0) {  // from one picture to the next, everything included
+        if (now - previous > worst) worst = now - previous;
+        if (now - previous > 20.0) ++late;
+    }
+    previous = now;
     ++frames;
     update += updateMs;
     render += renderMs - p;
     present += p;
     if (frames >= 120) {
         const double elapsed = NowMs() - start;
-        fprintf(stderr, "profile: %.1f fps | game %.1f picture %.1f present %.1f ms a frame | %d MB resident\n",
+        fprintf(stderr, "profile: %.1f fps | game %.1f picture %.1f present %.1f ms a frame | worst %.0f ms, %d late | %d MB resident\n",
                 elapsed > 0 ? (frames - 1) * 1000.0 / elapsed : 0.0,
-                update / frames, render / frames, present / frames, ResidentKB() / 1024);
-        frames = 0;
-        update = render = present = 0;
+                update / frames, render / frames, present / frames, worst, late, ResidentKB() / 1024);
+        frames = late = 0;
+        update = render = present = worst = 0;
     }
 }
 
@@ -398,6 +432,7 @@ void Startup()
 
     fprintf(stderr, "OpenClaw for Pandory DX (%s)\n", PANDORY_VERSION);
     fprintf(stderr, "frame skip: none (the game moves by elapsed time, so a slow frame does not slow it down)\n");
+    fprintf(stderr, "frame pacing: 60 fps (OPENCLAW_FPS changes it, 0 = off)\n");
     fprintf(stderr, "profile: %s\n", Profiling() ? "on" : "off (set OPENCLAW_PROFILE=1 in the launcher)");
 }
 
