@@ -38,7 +38,7 @@ done
 echo "audio: /tmp/alsa_device.cfg = $(cat /tmp/alsa_device.cfg 2>/dev/null), AUDIODEV=$AUDIODEV, card held by:${HOLD:- nobody}" >> "$LOG"
 echo "volume: mixer at $(amixer cget name='Master Playback Volume' 2>/dev/null | sed -n 's/.*: values=//p')" >> "$LOG"
 # Swap, in case a late level does not fit in memory: a 128 MB file on the card, on only while the game runs.
-# Made once (the first start takes longer). An empty file named "noswap" here turns it off.
+# Made once and kept (the first start takes longer). An empty file named "noswap" here turns it off.
 SWAP="${GAME_DIR}/swapfile"
 SWAP_ON=""
 swap_off() {
@@ -60,6 +60,8 @@ if [ ! -e noswap ]; then
     if [ -f "$SWAP" ]; then
         if grep -q 'openclaw/swapfile' /proc/swaps 2>/dev/null; then
             SWAP_ON=1  # left on by a run that was cut short
+        elif swapon "$SWAP" >/dev/null 2>&1; then
+            SWAP_ON=1  # already set up: nothing is written
         elif mkswap "$SWAP" >/dev/null 2>> "$LOG" && swapon "$SWAP" >> "$LOG" 2>&1; then
             SWAP_ON=1
         fi
