@@ -16,11 +16,14 @@ while [ $# -gt 0 ]; do
 done
 VERSION=$(git -C "$SRC" describe --always --dirty 2>/dev/null || echo release)
 LAUNCHER=
+# always passed: CMake keeps the last value in the build folder
+LAUNCHER="-DCMAKE_C_COMPILER_LAUNCHER= -DCMAKE_CXX_COMPILER_LAUNCHER="
 [ -z "$PGO" ] && command -v ccache >/dev/null 2>&1 && LAUNCHER="-DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache"
 OPT="-O3 -DNDEBUG"; TESTHOOKS=OFF
 case $PGO in
 	train) OPT="$OPT -fprofile-generate"; TESTHOOKS=ON ;;
-	use) OPT="$OPT -fprofile-use -fprofile-correction" ;;
+	# the few functions with test hooks differ from the training build: they get no profile, not an error
+	use) OPT="$OPT -fprofile-use -fprofile-correction -Wno-coverage-mismatch" ;;
 esac
 if [ -n "$TEST" ]; then
 	OUT=${OUT:-$SRC/build/pandory-test}
