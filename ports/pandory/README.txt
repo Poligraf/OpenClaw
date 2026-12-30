@@ -8,8 +8,8 @@ YOU MUST ADD
 INSTALL
   Unzip onto the top of the card (pandory/ and roms_pandory/ merge with what is there).
   Start "openclaw" from the game list. The first screen takes a while to load.
-  If an older OpenClaw was in that folder, its libs/ folder and libBox2D.so.2.3.2 are no
-  longer used and can be deleted.
+  If an older OpenClaw was in that folder, libBox2D.so.2.3.2 and everything in libs/ except
+  libSDL2_image-2.0.so.0 are no longer used and can be deleted.
 
 CONTROLS
   Arrows              walk; Up/Down look and climb; Down crouches
@@ -30,6 +30,8 @@ FILES
   config.xml    settings (an update replaces it)
   openclaw.log  the log of the last run; make an empty file called nolog to stop it
   ASSETS/, ASSETS.ZIP  the engine's own data (the game reads the ZIP)
+  libs/         SDL2_image for the Pandora Box DX 1.1, which does not have it. Every other
+                box uses its own.
   music.sf2     the instruments for the music. Delete it to play without music and save
                 about 12 MB of memory.
 

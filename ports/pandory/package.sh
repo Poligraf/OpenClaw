@@ -21,7 +21,7 @@ else
 fi
 S=$(mktemp -d)
 G=$S/openclaw/pandory/openclaw
-mkdir -p "$G/licenses" "$S/openclaw/roms_pandory/scripts" "$OUT"
+mkdir -p "$G/licenses" "$G/libs" "$S/openclaw/roms_pandory/scripts" "$OUT"
 OUT=$(cd "$OUT" && pwd)
 cp "$B/openclaw" "$G/openclaw"
 "$SDK/existing_toolchain_gcc_6.3.1_linaro/bin/arm-linux-gnueabihf-strip" "$G/openclaw"
@@ -36,6 +36,8 @@ cp "$B/deps/SDL_mixer/COPYING.txt" "$G/licenses/SDL_mixer.txt"
 cp "$B/deps/SDL_ttf/COPYING.txt" "$G/licenses/SDL_ttf.txt"
 sed -n '1,30p' "$B/deps/SDL2_gfx/SDL2_gfxPrimitives.h" > "$G/licenses/SDL2_gfx.txt"
 cp "$SRC/ports/pandory/licenses/"*.txt "$G/licenses/"
+# the Pandora Box DX 1.1 (board K6216) has no SDL2_image
+cp "$SDK/libraries_from_pandoradx/libSDL2_image-2.0.so.0.0.1" "$G/libs/libSDL2_image-2.0.so.0"
 sed -n '20,45p' "$B/deps/include/tsf.h" > "$G/licenses/TinySoundFont.txt"
 cp "$SRC/ports/pandory/openclaw.sh" "$S/openclaw/roms_pandory/scripts/"
 chmod 755 "$G/openclaw" "$S/openclaw/roms_pandory/scripts/openclaw.sh"

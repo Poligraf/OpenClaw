@@ -72,7 +72,9 @@ trap 'swap_off; exit 143' HUP INT TERM
 # OPENCLAW_SCALE=integer|fit|stretch : how the 640x480 picture fills a larger screen.
 # OPENCLAW_FPS=0 turns the 60 fps pacing off (the game then runs as fast as it can).
 # OPENCLAW_PROFILE=1 logs frame timing every 120 frames.
+# libs/ holds SDL2_image for the Pandora Box DX 1.1 (board K6216), which does not have it. The box's own libraries come first, so every other box uses its own.
 HOME="$GAME_DIR" \
+LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}/lib:/usr/lib:$GAME_DIR/libs" \
 OPENCLAW_PROFILE=1 \
     ./"$BIN_NAME" >> "$LOG" 2>&1
 EXIT_CODE=$?
